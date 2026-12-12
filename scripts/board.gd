@@ -37,12 +37,28 @@ func rotate_view(step: float) -> void:rot+=step;queue_redraw()
 func world(k: String) -> Vector2:
 	var c=game.cells[k];return Vector2(float(c.x),float(c.y))
 func screen(p: Vector2) -> Vector2:return origin+Vector2(p.y,1956-p.x)*scale_factor
-func _draw() -> void:
-	draw_style_box(_background(),Rect2(Vector2.ZERO,size))
-	if game==null:return
+# scala, origine e rotazione della vista a partire da zoom, pan e rot
+func _vista() -> void:
 	scale_factor=minf((size.x-24)/2736.0,(size.y-24)/1956.0)*zoom
 	origin=(size-Vector2(2736,1956)*scale_factor)*.5+pan
 	view=Transform2D(0,size*.5)*Transform2D(rot,Vector2.ZERO)*Transform2D(0,-size*.5)
+# da punto della mappa (coordinate dell'immagine) a punto dello schermo, e ritorno
+func a_schermo(p: Vector2) -> Vector2:return view*screen(p)
+func da_schermo(q: Vector2) -> Vector2:
+	var l=(view.affine_inverse()*q-origin)/scale_factor
+	return Vector2(1956-l.y,l.x)
+# cella più vicina a un punto dello schermo ("" se lontana)
+func _cella_in(q: Vector2) -> String:
+	var local=view.affine_inverse()*q
+	var best=100000.0;var cell=""
+	for k in game.cells:
+		var dist=screen(world(k)).distance_to(local)
+		if dist<best:best=dist;cell=k
+	return cell if best<110*scale_factor else ""
+func _draw() -> void:
+	draw_style_box(_background(),Rect2(Vector2.ZERO,size))
+	if game==null:return
+	_vista()
 	draw_set_transform_matrix(view*Transform2D(-PI/2,Vector2.ONE*scale_factor,0,origin+Vector2(0,1956*scale_factor)))
 	draw_texture(arena_texture,Vector2.ZERO)
 	draw_set_transform_matrix(view)
@@ -118,31 +134,26 @@ func hexagon(center: Vector2,radius: float) -> PackedVector2Array:
 	return poly
 func _background() -> StyleBoxFlat:
 	var s=StyleBoxFlat.new();s.bg_color=Color("140e0a");s.set_corner_radius_all(8);s.set_border_width_all(2);s.border_color=Color("8a6a35");return s
-# due dita (iPad, telefoni): pizzico = zoom, rotazione delle dita = gira la mappa
-var _touches={}
+# dita (iPad, telefoni): un dito sposta, due dita pizzicano e girano la mappa nello stesso verso delle dita
+var tocco:=ToccoMappa.new()
 func _pinch(event: InputEvent) -> bool:
 	if event is InputEventMagnifyGesture:   # trackpad e Safari
 		var f=event.factor;zoom=clampf(zoom*f,.8,3.5);queue_redraw();accept_event();return true
-	if event is InputEventScreenTouch:
-		if event.pressed:_touches[event.index]=event.position
-		else:_touches.erase(event.index)
-		if _touches.size()>=2:_dragging=true   # niente clic al rilascio dopo un pizzico
-		return false
-	if event is InputEventScreenDrag and _touches.has(event.index):
-		if _touches.size()<2:_touches[event.index]=event.position;return false
-		var keys=_touches.keys();var other=keys[1] if keys[0]==event.index else keys[0]
-		var a0: Vector2=_touches[event.index];var b: Vector2=_touches[other];var a1: Vector2=event.position
-		var d0=a0.distance_to(b);var d1=a1.distance_to(b)
-		if d0>8.0 and d1>8.0:
-			var f=d1/d0;zoom=clampf(zoom*f,.8,3.5);queue_redraw()
-			var da=(a1-b).angle()-(a0-b).angle()
-			if absf(da)<.5:rot+=da
-		_touches[event.index]=a1;_dragging=true;accept_event();return true
-	return false
+	var g:=tocco.evento(event)
+	if g.is_empty():return false
+	_vista()
+	if g["clic"]:
+		hovered=_cella_in(g["centro"])
+		if hovered!="":cell_clicked.emit(hovered)
+	# il punto della mappa sotto le dita resta sotto le dita
+	var prima=da_schermo(g["centro"]-g["sposta"])
+	zoom=clampf(zoom*g["zoom"],.8,3.5);rot+=g["ruota"];_vista()
+	pan+=(g["centro"]-a_schermo(prima)).rotated(-rot)
+	queue_redraw();accept_event();return true
 func _gui_input(event: InputEvent) -> void:
 	if game==null:return
 	if _pinch(event):return
-	if _touches.size()>=2 and (event is InputEventMouseMotion or event is InputEventMouseButton):return   # il mouse emulato dal tocco tace mentre si pizzica
+	if ToccoMappa.mouse_finto(event):return   # il mouse simulato dal tocco tace: il tocco è già gestito sopra
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom=clampf(zoom*(1.12 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .89),.8,3.5);queue_redraw();accept_event()

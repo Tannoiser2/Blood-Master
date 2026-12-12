@@ -2112,31 +2112,30 @@ var _press=Vector2.ZERO
 var _dragging=false
 func rotate_view(step: float) -> void:
 	follow=false;yaw+=step;_place_camera()
-# due dita (iPad, telefoni): pizzico = zoom, rotazione delle dita = gira la mappa
-var _touches={}
+# dita (iPad, telefoni): un dito sposta, due dita pizzicano, girano la mappa nello stesso verso delle dita
+# e, salendo o scendendo insieme, inclinano la vista
+var tocco:=ToccoMappa.new()
 func _pinch(event: InputEvent) -> bool:
 	if event is InputEventMagnifyGesture:   # trackpad e Safari
 		var f=event.factor;zoom=clampf(zoom*f,.6,3.0);_place_camera();accept_event();return true
-	if event is InputEventScreenTouch:
-		if event.pressed:_touches[event.index]=event.position
-		else:_touches.erase(event.index)
-		if _touches.size()>=2:_dragging=true   # niente clic al rilascio dopo un pizzico
-		return false
-	if event is InputEventScreenDrag and _touches.has(event.index):
-		if _touches.size()<2:_touches[event.index]=event.position;return false
-		var keys=_touches.keys();var other=keys[1] if keys[0]==event.index else keys[0]
-		var a0: Vector2=_touches[event.index];var b: Vector2=_touches[other];var a1: Vector2=event.position
-		var d0=a0.distance_to(b);var d1=a1.distance_to(b)
-		if d0>8.0 and d1>8.0:
-			var f=d1/d0;zoom=clampf(zoom*f,.6,3.0);_place_camera()
-			var da=(a1-b).angle()-(a0-b).angle()
-			if absf(da)<.5:follow=false;yaw-=da;_place_camera()
-		_touches[event.index]=a1;_dragging=true;accept_event();return true
-	return false
+	var g:=tocco.evento(event)
+	if g.is_empty():return false
+	if g["clic"]:
+		hovered=_cell_at(g["centro"]);_draw_overlay()
+		if hovered!="":cell_clicked.emit(hovered)
+	if g["dita"]>=2 or g["sposta"]!=Vector2.ZERO:follow=false
+	zoom=clampf(zoom*g["zoom"],.6,3.0)
+	yaw+=g["ruota"]                                          # la mappa gira come le dita
+	pitch=clampf(pitch+g["inclina"]*.004,.25,1.45)            # due dita che salgono: vista più radente
+	var sp: Vector2=g["sposta"]
+	if sp!=Vector2.ZERO and camera:
+		var right=camera.global_transform.basis.x;var fwd=Vector3(-sin(yaw),0,-cos(yaw))
+		target+=(-right*sp.x+fwd*sp.y)*.012*dist/(zoom*10)
+	_place_camera();accept_event();return true
 func _gui_input(event: InputEvent) -> void:
 	if game==null:return
 	if _pinch(event):return
-	if _touches.size()>=2 and (event is InputEventMouseMotion or event is InputEventMouseButton):return   # il mouse emulato dal tocco tace mentre si pizzica
+	if ToccoMappa.mouse_finto(event):return   # il mouse simulato dal tocco tace: il tocco è già gestito sopra
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=clampf(zoom*1.1,.6,3.0);_place_camera();accept_event()
 		elif event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=clampf(zoom/1.1,.6,3.0);_place_camera();accept_event()
