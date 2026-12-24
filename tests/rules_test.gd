@@ -47,5 +47,17 @@ func _init() -> void:
 		r.forced_dice=[roll]
 		r.new_game([{ "character":"gandy","team":0}],"libero",42)
 		check(r.state.fighters[0].magic==5+roll,"Initial magic uses each die result")
+	# in pace: niente attacchi e niente magie offensive, nemmeno quelle ad area o su se stessi
+	r.new_game([{"character":"gandy","team":0},{"character":"thorn","team":1},{"character":"ziggy","team":0},{"character":"sanguinaria","team":1}],"frontale",7,12)
+	for n in 4:r.deploy(r.entry_cells(int(r.state.fighters[n].team))[0],0)
+	r.state.war=false
+	var peace=[]
+	for n in 4:peace.append_array(r.legal_moves(n))
+	for bad in ["fireball","lightning","abyss","pustules","shock","fear","vortex","livingfire","wall","firestaff","sleep","plague","guard"]:
+		check(not bad in peace,"In pace non si gioca "+bad)
+	for good in ["shield","heal","teleport","summon","concentrate","advance"]:
+		check(good in peace,"In pace si può giocare "+good)
+	r.state.war=true
+	check("fireball" in r.legal_moves(0) and "lightning" in r.legal_moves(2),"In guerra le magie ad area tornano disponibili")
 	print("PASS: %d checks" % checks)
 	quit(1 if failures else 0)

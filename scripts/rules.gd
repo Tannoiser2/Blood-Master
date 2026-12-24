@@ -278,7 +278,7 @@ func begin_turn() -> void:
 	state.turn+=1;state.phase="planning";state.active=-1;state.plans={};state.bag=[];state.pending={};state.last_call=false
 	if not state.war:
 		if rng.randi_range(0,int(state.peace_left))==0:state.war=true;note("GUERRA · ora è possibile attaccare.")
-		else:state.peace_left-=1;note("PACE · questo turno non si attacca.")
+		else:state.peace_left-=1;note("PACE · questo turno non si attacca e non si lanciano magie offensive.")
 	for p in state.fighters:
 		p.done=false;p.guarding=false;p.stepped="";p.step_after=""
 		if p.get("skip_next",false):p.done=true;p.skip_next=false
@@ -286,6 +286,7 @@ func begin_turn() -> void:
 	note("Turno %d · scegliete le mosse in segreto." % state.turn)
 	_check_end()
 
+const PEACE_SPELLS=["shield","heal","teleport","summon"]   # le sole magie permesse in pace
 func legal_moves(i: int) -> Array:
 	if i<0 or i>=state.fighters.size():return []
 	var p=state.fighters[i];var out=[]
@@ -305,7 +306,9 @@ func legal_moves(i: int) -> Array:
 		if id=="load" and int(p.get("arrows",-1))==0:continue   # faretra vuota
 		if p.bow and m.attack!=null and id!="shoot":continue
 		if p.bow and not m.blue.is_empty():continue
-		if not state.war and (m.attack!=null or m.get("spell",false) and m.target=="enemy"):continue
+		# in pace non si attacca e non si lanciano magie che possono far male a qualcuno, nemmeno quelle ad area
+		# o su una casella (palla di fuoco, fulmine, abisso, gorgo, pustole, shock, paura...): restano solo le innocue
+		if not state.war and (m.attack!=null or (m.get("spell",false) and not str(m.id) in PEACE_SPELLS)):continue
 		out.append(id)
 	return out
 func plan(i: int,id: String) -> bool:

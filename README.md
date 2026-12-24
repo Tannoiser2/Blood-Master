@@ -33,7 +33,6 @@ quello che ottiene subito, quello che potrà fare da dove finisce, quello che ri
 - **Maghi**: restano a portata di magia ma non a contatto, valutano ogni incantesimo per quello che rende
   (ferite, fatica, azioni tolte, alleati colpiti per sbaglio), spendono i punti in più quando servono, lanciano
   da concentrati nel momento migliore del turno e disperdono le magie avversarie solo quando ne vale la spesa.
-  In pace non usano le magie ad area per colpire.
 - **Niente stalli**: se da qualche turno nessuno si fa male, o se la propria squadra è in vantaggio, l'IA va avanti.
 - **Schieramento** in formazione: combattenti davanti, maghi e arcieri dietro.
 
@@ -103,6 +102,8 @@ dell'interfaccia, esporta la versione web senza thread e pubblica il risultato s
 - I valori aggiuntivi stampati su Shannon sono errori e vengono ignorati.
 - Pedine ricontrollate una per una sulle scansioni (15 novembre 2026): corrette Meditazione di Zenyo (ha il
   pallino bianco del riposo, come quella di Shaara) e Affondo di Sanguinaria (lati rossi: fronte e fronte-destra).
+- In pace (primi turni dello Scontro frontale) non si attacca e non si lanciano magie offensive, nemmeno quelle ad area
+  o su una casella: restano Scudo, Rigenerazione, Teletrasporto ed Evocazione, oltre a muoversi e concentrarsi.
 - Disperdi magia è possibile prima della propria mossa: il successo la consuma,
   il fallimento no; in entrambi i casi si paga il costo in magia.
 
