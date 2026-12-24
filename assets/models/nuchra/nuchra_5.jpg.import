@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://beilhh37ayqaf"
-path="res://.godot/imported/nuchra_texture_0_metallic_roughness.jpg-36cb8a1bc2461e764387620540bc94f4.ctex"
+uid="uid://bapwh1jbt0mvj"
+path="res://.godot/imported/nuchra_5.jpg-08f8487271f875fbc6c5ff032bb4ed61.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "49ff6b8b721ab9cec78e6ccf104dfc5f"
+"md5": "fb0f81f8387205a80940d3f1e97f2189"
 }
 
 [deps]
 
-source_file="res://assets/models/nuchra/nuchra_texture_0_metallic_roughness.jpg"
-dest_files=["res://.godot/imported/nuchra_texture_0_metallic_roughness.jpg-36cb8a1bc2461e764387620540bc94f4.ctex"]
+source_file="res://assets/models/nuchra/nuchra_5.jpg"
+dest_files=["res://.godot/imported/nuchra_5.jpg-08f8487271f875fbc6c5ff032bb4ed61.ctex"]
 
 [params]
 

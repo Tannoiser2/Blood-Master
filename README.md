@@ -84,6 +84,10 @@ ossa: gomiti e ginocchia piegano dalla parte giusta e il sinistro è lo specchio
 Per guardarli: `tools/poses/strip.gd` (fotogrammi di una clip, dall'alto e di fronte) con `tools/poses/montage.py`,
 `tests/gesture_shot.gd` (un duello di prova fotografato) e `tests/battle3d.gd` (scontro intero fra IA più replay).
 
+Modelli nuovi: `tools/heroes/fingers.py` aggiunge le ossa delle dita a un rig Meshy (che si ferma al polso) e
+`tools/heroes/transfer.py` monta il modello nuovo al posto di quello del gioco, portandosi dietro mosse e presa dell'arma.
+La mano che tiene un'arma la stringe, quella libera resta morbida (`grip_hands` in `scripts/gestures.gd`).
+
 ## Sviluppo
 
 Aprire project.godot in Godot 4.7. La scena principale è scenes/main.tscn.

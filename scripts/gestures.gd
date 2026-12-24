@@ -60,9 +60,25 @@ func setup(model: Node3D,ap: AnimationPlayer,weapon_kind: String,guard_clip: Str
 	hand_ref={"Right":(guard[idx.RightHand] as Transform3D).basis.orthonormalized(),"Left":(guard[idx.LeftHand] as Transform3D).basis.orthonormalized()}
 	if not guard_ctrl.is_empty():   # la presa a due mani resta misurata sulla clip; la guardia diventa quella ridisegnata
 		guard=solve(guard,guard_ctrl);guard_g=globals(guard)
+	grip_hands()
 	return true
 
 ## direzione dell'arma nello spazio dell'osso che la tiene (dall'impugnatura verso la punta)
+## Dita (modelli con le ossa delle dita, tools/heroes/fingers.py): la mano che tiene un'arma la stringe, quella libera
+## resta morbida. Le mosse non hanno tracce per le dita, quindi la posa data qui resta in tutte.
+const FINGER_CURL=[62.0,82.0,58.0]
+const THUMB_CURL=[20.0,36.0,40.0]
+func grip_hands() -> void:
+	var right=1.0 if kind in ["one","shield","two","dual"] else .7
+	var left=1.0 if kind in ["shield","dual"] else (.7 if kind=="none" else (.3 if kind=="one" or not guard_ctrl.is_empty() else 1.0))
+	set_grip("Right",right);set_grip("Left",left)
+func set_grip(side: String,amount: float) -> void:
+	for b in sk.get_bone_count():
+		var nm=sk.get_bone_name(b)
+		if not nm.begins_with(side) or not ("Finger" in nm or "Thumb" in nm):continue
+		var k=clampi(int(nm.right(1)),1,3)
+		var deg=(FINGER_CURL if "Finger" in nm else THUMB_CURL)[k-1]*amount
+		sk.set_bone_pose_rotation(b,sk.get_bone_rest(b).basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,deg_to_rad(deg)))
 func _weapon_axis(bone: String) -> Vector3:
 	for c in sk.get_children():
 		if not (c is BoneAttachment3D and c.bone_name==bone):continue
@@ -293,13 +309,16 @@ func bake(keys: Array,length: float,meta:={},loop:=false) -> Animation:
 	anim.loop_mode=Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	var rt=[];rt.resize(n)
 	for i in n:
-		rt[i]=anim.add_track(Animation.TYPE_ROTATION_3D);anim.track_set_path(rt[i],"%s:%s"%[prefix,sk.get_bone_name(i)])
+		var bn=sk.get_bone_name(i)
+		if "Finger" in bn or "Thumb" in bn:rt[i]=-1;continue   # le dita restano nella presa data da grip_hands
+		rt[i]=anim.add_track(Animation.TYPE_ROTATION_3D);anim.track_set_path(rt[i],"%s:%s"%[prefix,bn])
 	var ht=anim.add_track(Animation.TYPE_POSITION_3D);anim.track_set_path(ht,"%s:Hips"%prefix)
 	var frames=maxi(2,roundi(length*FPS))
 	for f in frames+1:
 		var u=float(f)/frames
 		var p=solve(guard,controls(keys,u))
-		for i in n:anim.rotation_track_insert_key(rt[i],u*length,(p[i] as Transform3D).basis.get_rotation_quaternion())
+		for i in n:
+			if rt[i]>=0:anim.rotation_track_insert_key(rt[i],u*length,(p[i] as Transform3D).basis.get_rotation_quaternion())
 		anim.position_track_insert_key(ht,u*length,(p[idx.Hips] as Transform3D).origin)
 	for k in meta:anim.set_meta(k,meta[k])
 	return anim

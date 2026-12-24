@@ -1,9 +1,9 @@
 {
   "character": "nuchra",
   "model": "nuchra.glb",
-  "versione": 1,
-  "pipeline": "Meshy: concept in posa A senza armi (dalla carta originale) -> image-to-3d 4K PBR -> remesh 50k -> rig automatico; ascia bipenne modello separato agganciato alla mano destra, mano sinistra sull'asta con IK a due ossa cotto nelle clip; 18 clip trasferite da Anteos con tools/heroes/assemble.py",
-  "skeleton_bones": 24,
+  "versione": 2,
+  "pipeline": "Meshy: figura intera in posa ad A senza armi ridisegnata dalla carta originale (image-to-image) -> image-to-3d PBR -> remesh 60k -> rig automatico (24 ossa); ossa delle dita aggiunte con tools/heroes/fingers.py (4 dita + pollice per mano, 3 falangi ciascuno: 54 ossa); ascia bipenne generata a parte dalla carta; mosse, punto di presa e orientamento dell'arma trasferiti dal modello precedente con tools/heroes/transfer.py (asta spostata nel pugno chiuso)",
+  "skeleton_bones": 54,
   "fps": 24,
   "clips": {
     "idle": "Riposo",
@@ -36,5 +36,14 @@
   "versione_precedente": {
     "model": "gascor-animated.glb",
     "note": "v2: statua Meshy con rig e animazioni procedurali (tools/gascor/rig_model.py), non più usata dalla prova 3D"
+  },
+  "meshy": {
+    "concept": "01a2a87b-2d5e-754a-86da-f52a0d2fabaa",
+    "modello": "01a2a87b-cd6f-71ba-b001-942dfc7052f4",
+    "remesh": "01a2a87d-38af-7235-84b4-05e581ca6c90",
+    "rig": "01a2a87d-9139-71a6-8dbc-a25636186f02",
+    "ascia_concept": "01a2a87b-d7ea-7193-98e4-fc049e950b5b",
+    "ascia": "01a2a87c-391a-730c-b54f-320e877d3eaf",
+    "ascia_remesh": "01a2a87e-6e68-756e-aa49-584c34e9ef0f"
   }
 }
