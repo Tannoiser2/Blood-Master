@@ -1,9 +1,9 @@
 {
   "character": "ut",
   "model": "ut.glb",
-  "versione": 1,
-  "pipeline": "Meshy: concept in posa A senza armi (dalla carta originale) -> image-to-3d 4K PBR -> remesh 50k -> rig automatico; spadone a due mani modello separato agganciato alla mano destra, mano sinistra sull'asta con IK a due ossa cotto nelle clip; 18 clip trasferite da Anteos con tools/heroes/assemble.py",
-  "skeleton_bones": 24,
+  "versione": 2,
+  "pipeline": "Meshy: figura intera in posa ad A senza armi ridisegnata dalla carta originale -> image-to-3d PBR -> remesh 60k -> rig automatico (24 ossa); ossa delle dita aggiunte con tools/heroes/fingers.py; mosse, armi e punto di presa trasferiti dal modello precedente con tools/heroes/transfer.py",
+  "skeleton_bones": 51,
   "fps": 24,
   "clips": {
     "idle": "Riposo",
@@ -36,5 +36,11 @@
   "versione_precedente": {
     "model": "gascor-animated.glb",
     "note": "v2: statua Meshy con rig e animazioni procedurali (tools/gascor/rig_model.py), non più usata dalla prova 3D"
+  },
+  "meshy": {
+    "concept": "01a2a8a8-490d-70c3-831a-2de2afb1e0d0",
+    "modello": "01a2a8b7-b1db-7229-ae4a-a669b9e95ef0",
+    "remesh": "01a2a8b8-d6e8-70c7-8bb9-d59882035ffa",
+    "rig": "01a2a8b9-3e54-7570-80b7-447cfbe0cd40"
   }
 }

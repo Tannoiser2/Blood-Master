@@ -1,0 +1,13 @@
+{
+  "character": "kylvia",
+  "model": "kylvia.glb",
+  "versione": 2,
+  "pipeline": "Meshy: figura intera in posa ad A senza armi ridisegnata dalla carta originale -> image-to-3d PBR -> remesh 60k -> rig automatico (24 ossa); ossa delle dita aggiunte con tools/heroes/fingers.py; mosse, armi e punto di presa trasferiti dal modello precedente con tools/heroes/transfer.py",
+  "skeleton_bones": 54,
+  "meshy": {
+    "concept": "01a2a8b2-4a86-74ee-8f38-7275627d7ab3",
+    "modello": "01a2a8b8-0466-774d-950d-cc3df18a477a",
+    "remesh": "01a2a8b9-ff61-71e2-9077-9cf0ec9a1b2b",
+    "rig": "01a2a8ba-3e61-7640-91b1-72361bc4eb3c"
+  }
+}

@@ -141,7 +141,7 @@ def main():
     ap.add_argument("--rig", required=True); ap.add_argument("--old", required=True); ap.add_argument("--weapon"); ap.add_argument("--out", required=True)
     ap.add_argument("--name", default=""); ap.add_argument("--tex", type=int, default=2048); ap.add_argument("--wtex", type=int, default=1024)
     ap.add_argument("--wlen", type=float, default=1.0); ap.add_argument("--grip", default="0,0,0"); ap.add_argument("--quality", type=int, default=88)
-    ap.add_argument("--gpalm", type=float, default=.2); ap.add_argument("--gfwd", type=float, default=.05); ap.add_argument("--nogrip", action="store_true")
+    ap.add_argument("--gpalm", type=float, default=.2); ap.add_argument("--gfwd", type=float, default=.05); ap.add_argument("--nogrip", action="store_true"); ap.add_argument("--wnode", default="Arma")
     o = ap.parse_args()
     g = GLTF2().load(o.rig); old = GLTF2().load(o.old); oblob = old.binary_blob()
     new = Rig(g); ol = Rig(old); out = Out(g)
@@ -186,55 +186,67 @@ def main():
         for i, n in enumerate(g.nodes):
             if n.skin is not None: n.name = o.name
             if i in g.scenes[0].nodes: n.name = o.name + "_Rig"
-    # arma
-    arma_old = next((i for i, n in enumerate(old.nodes) if n.name == "Arma"), None)
-    if arma_old is not None:
-        on = old.nodes[arma_old]; hand = old.nodes[ol.par.get(arma_old, -1)].name if arma_old in ol.par else "RightHand"
+    # armi, scudi, archi: tutto quello che nel modello vecchio è appeso a un osso passa a quello nuovo
+    matmap = {}
+    def tex_from(src, sblob, ti):
+        if ti is None: return None
+        im = src.images[src.textures[ti.index].source]; bv = src.bufferViews[im.bufferView]; raw = sblob[bv.byteOffset or 0:(bv.byteOffset or 0) + bv.byteLength]
+        g.images.append(pygltflib.Image(bufferView=out.view(raw), mimeType=im.mimeType, extras={"max": o.wtex}))
+        if not g.samplers: g.samplers.append(pygltflib.Sampler())
+        g.textures.append(pygltflib.Texture(source=len(g.images) - 1, sampler=0)); return len(g.textures) - 1
+    def mat_from(src, sblob, mi, key):
+        if mi is None: return None
+        if (key, mi) in matmap: return matmap[(key, mi)]
+        wm = src.materials[mi]; pb = wm.pbrMetallicRoughness or pygltflib.PbrMetallicRoughness()
+        mat = pygltflib.Material(name=wm.name or "Arma", doubleSided=True, alphaMode=wm.alphaMode, alphaCutoff=wm.alphaCutoff, pbrMetallicRoughness=pygltflib.PbrMetallicRoughness(baseColorFactor=pb.baseColorFactor, metallicFactor=pb.metallicFactor, roughnessFactor=pb.roughnessFactor))
+        t = tex_from(src, sblob, pb.baseColorTexture)
+        if t is not None: mat.pbrMetallicRoughness.baseColorTexture = pygltflib.TextureInfo(index=t)
+        t = tex_from(src, sblob, pb.metallicRoughnessTexture)
+        if t is not None: mat.pbrMetallicRoughness.metallicRoughnessTexture = pygltflib.TextureInfo(index=t)
+        t = tex_from(src, sblob, wm.normalTexture)
+        if t is not None: mat.normalTexture = pygltflib.NormalMaterialTexture(index=t)
+        g.materials.append(mat); matmap[(key, mi)] = len(g.materials) - 1; return matmap[(key, mi)]
+    def prim_from(src, sblob, pr, key, P=None, N=None):
+        at = pygltflib.Attributes(POSITION=out.acc(P if P is not None else read(src, sblob, pr.attributes.POSITION), "VEC3", minmax=True, target=34962))
+        if pr.attributes.NORMAL is not None: at.NORMAL = out.acc(N if N is not None else read(src, sblob, pr.attributes.NORMAL), "VEC3", target=34962)
+        if pr.attributes.TEXCOORD_0 is not None: at.TEXCOORD_0 = out.acc(read(src, sblob, pr.attributes.TEXCOORD_0).astype(float), "VEC2", target=34962)
+        return pygltflib.Primitive(attributes=at, indices=out.acc(read(src, sblob, pr.indices).astype(np.uint32), "SCALAR", ct=5125, target=34963), material=mat_from(src, sblob, pr.material, key), mode=pr.mode)
+    for ni, on in enumerate(old.nodes):
+        if on.mesh is None or on.skin is not None or ni not in ol.par or old.nodes[ol.par[ni]].name not in new.idx: continue
+        hand = old.nodes[ol.par[ni]].name
         Ro = ol.R[ol.idx[hand]]; Rn = new.R[new.idx[hand]]; C = Rn.T @ A[hand].T @ Ro
-        Wn = C @ qmat(on.rotation or [0, 0, 0, 1]); tn = C @ np.array(on.translation or [0, 0, 0], float) + np.array([float(x) for x in o.grip.split(",")])
-        opr = old.meshes[on.mesh].primitives[0]; Po = read(old, oblob, opr.attributes.POSITION).astype(float)
+        Wn = C @ qmat(on.rotation or [0, 0, 0, 1]); tn = C @ np.array(on.translation or [0, 0, 0], float)
+        prims = old.meshes[on.mesh].primitives
+        Po = np.concatenate([read(old, oblob, pr.attributes.POSITION).astype(float) for pr in prims])
         uo, vo, wo, ao, lo_o, hi_o = frame(Po)
-        # con le ossa delle dita si sa dov'è il pugno: l'asta viene spostata di lato finché passa nell'incavo delle
-        # dita chiuse (resta orientata com'era e impugnata alla stessa altezza)
-        j1 = [i for n_, i in new.idx.items() if n_.startswith(hand[:-4] + "Finger") and n_.endswith("_1")]
-        if j1 and not o.nogrip:
+        # con le ossa delle dita si sa dov'è il pugno: l'asta (o l'elsa, o l'arco) viene spostata di lato finché passa
+        # nell'incavo delle dita chiuse; resta orientata com'era e impugnata alla stessa altezza
+        j1 = [i for n_, i in new.idx.items() if n_.startswith(hand[:-4] + "Finger") and n_.endswith("_1")] if hand.endswith("Hand") else []
+        if j1 and not o.nogrip and on.name in ("Arma", "ArmaAzione", "Spada", "SpadaSinistra", "Arco"):
             j3 = [new.idx[g.nodes[i].name[:-1] + "3"] for i in j1]
-            lf = float(np.mean([np.linalg.norm(new.T[b] - new.T[a]) for a, b in zip(j1, j3)])) / .68
+            lf = float(np.mean([np.linalg.norm(new.T[b_] - new.T[a_]) for a_, b_ in zip(j1, j3)])) / .68
             palm = np.mean([new.R[i][:, 2] for i in j1], axis=0); palm /= np.linalg.norm(palm)
             fdir = np.mean([new.R[i][:, 1] for i in j1], axis=0); fdir /= np.linalg.norm(fdir)
             grip = np.mean([new.T[i] for i in j1], axis=0) + palm * o.gpalm * lf + fdir * o.gfwd * lf
             sc = float((on.scale or [1, 1, 1])[0]); a_w = new.T[new.idx[hand]] + Rn @ (tn + Wn @ (ao * sc)); u_w = Rn @ Wn @ uo
             d = grip - a_w; d -= u_w * (d @ u_w); tn = tn + Rn.T @ d
-            print("presa: asta spostata di", f"{np.linalg.norm(d):.1f} cm", "nel pugno")
-        if o.weapon:
+            print(f"   {on.name}: spostata di {np.linalg.norm(d):.1f} cm nel pugno ({hand})")
+        if on.name == "Arma": tn = tn + np.array([float(x) for x in o.grip.split(",")])
+        if o.weapon and on.name == o.wnode:
             wg = GLTF2().load(o.weapon); wb = wg.binary_blob(); wpr = wg.meshes[0].primitives[0]
             Pn = read(wg, wb, wpr.attributes.POSITION).astype(float); Nn = read(wg, wb, wpr.attributes.NORMAL).astype(float)
-            uv = read(wg, wb, wpr.attributes.TEXCOORD_0).astype(float); idx = read(wg, wb, wpr.indices).astype(np.uint32)
             un, vn, wn, an_, lo_n, hi_n = frame(Pn)
             M = np.stack([uo, vo, wo], 1) @ np.stack([un, vn, wn], 1).T; s = (hi_o - lo_o) / (hi_n - lo_n) * o.wlen
             co = Po.mean(0); cn = Pn.mean(0)
-            # il fondo dell'asta nuova sul fondo di quella vecchia, lungo lo stesso asse
             butt_o = ao + uo * (lo_o + (co @ uo) - (ao @ uo)); butt_n = an_ + un * (lo_n + (cn @ un) - (an_ @ un))
-            P2 = (Pn - butt_n) @ M.T * s + butt_o; N2 = Nn @ M.T
-            wm = wg.materials[wpr.material]; mat = pygltflib.Material(name="Arma", pbrMetallicRoughness=pygltflib.PbrMetallicRoughness(metallicFactor=wm.pbrMetallicRoughness.metallicFactor, roughnessFactor=wm.pbrMetallicRoughness.roughnessFactor), doubleSided=True)
-            def tex(ti):
-                if ti is None: return None
-                im = wg.images[wg.textures[ti.index].source]; bv = wg.bufferViews[im.bufferView]; raw = wb[bv.byteOffset or 0:(bv.byteOffset or 0) + bv.byteLength]
-                g.images.append(pygltflib.Image(bufferView=out.view(raw), mimeType=im.mimeType, extras={"max": o.wtex}))
-                if not g.samplers: g.samplers.append(pygltflib.Sampler())
-                g.textures.append(pygltflib.Texture(source=len(g.images) - 1, sampler=0)); return len(g.textures) - 1
-            t = tex(wm.pbrMetallicRoughness.baseColorTexture)
-            if t is not None: mat.pbrMetallicRoughness.baseColorTexture = pygltflib.TextureInfo(index=t)
-            t = tex(wm.pbrMetallicRoughness.metallicRoughnessTexture)
-            if t is not None: mat.pbrMetallicRoughness.metallicRoughnessTexture = pygltflib.TextureInfo(index=t)
-            t = tex(wm.normalTexture)
-            if t is not None: mat.normalTexture = pygltflib.NormalMaterialTexture(index=t)
-            g.materials.append(mat)
-            prim = pygltflib.Primitive(attributes=pygltflib.Attributes(POSITION=out.acc(P2, "VEC3", minmax=True, target=34962), NORMAL=out.acc(N2, "VEC3", target=34962), TEXCOORD_0=out.acc(uv, "VEC2", target=34962)), indices=out.acc(idx, "SCALAR", ct=5125, target=34963), material=len(g.materials) - 1)
-            g.meshes.append(pygltflib.Mesh(name="Arma", primitives=[prim]))
-            node = pygltflib.Node(name="Arma", mesh=len(g.meshes) - 1, translation=tn.tolist(), rotation=mquat(Wn).tolist(), scale=on.scale)
-            g.nodes.append(node); hn = new.idx[hand]; g.nodes[hn].children = (g.nodes[hn].children or []) + [len(g.nodes) - 1]
-            print("arma montata su", hand, "· lunga", f"{(hi_o - lo_o) * o.wlen:.2f} m")
+            mesh = pygltflib.Mesh(name=on.name, primitives=[prim_from(wg, wb, wpr, "w", (Pn - butt_n) @ M.T * s + butt_o, Nn @ M.T)])
+            print(f"   {on.name}: arma nuova, lunga {(hi_o - lo_o) * o.wlen:.2f} m")
+        else:
+            mesh = pygltflib.Mesh(name=on.name, primitives=[prim_from(old, oblob, pr, "o") for pr in prims])
+        g.meshes.append(mesh)
+        g.nodes.append(pygltflib.Node(name=on.name, mesh=len(g.meshes) - 1, translation=tn.tolist(), rotation=mquat(Wn).tolist(), scale=on.scale))
+        hn = new.idx[hand]; g.nodes[hn].children = (g.nodes[hn].children or []) + [len(g.nodes) - 1]
+        print("montato", on.name, "su", hand)
     out.done()
     # texture in JPEG alla misura chiesta
     blob = g.binary_blob(); out = Out(g)

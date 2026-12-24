@@ -1,8 +1,8 @@
 {
   "character": "anteos",
   "model": "anteos.glb",
-  "pipeline": "Meshy: concept in posa A senza armi -> image-to-3d (4K PBR) -> remesh 50k -> rig automatico -> animazioni di libreria; spada e scudo modelli separati agganciati alle ossa RightHand e LeftForeArm",
-  "skeleton_bones": 24,
+  "pipeline": "Meshy: figura intera in posa ad A senza armi ridisegnata dalla carta originale -> image-to-3d PBR -> remesh 60k -> rig automatico (24 ossa); ossa delle dita aggiunte con tools/heroes/fingers.py; mosse, armi e punto di presa trasferiti dal modello precedente con tools/heroes/transfer.py",
+  "skeleton_bones": 45,
   "fps": 24,
   "clips": {
     "idle": "Riposo",
@@ -76,5 +76,12 @@
   },
   "da_migliorare": [
     "Sbilanciato: Hit Reaction è un sussulto, la pedina mostra una perdita d'equilibrio"
-  ]
+  ],
+  "versione": 2,
+  "meshy": {
+    "concept": "01a2a8a8-5b2b-7535-9ad6-4dd90037c45f",
+    "modello": "01a2a8b7-c9cc-7423-b4f8-0d2ca8a5329d",
+    "remesh": "01a2a8b9-d82a-73ca-b0c2-e364233527b1",
+    "rig": "01a2a8ba-17ce-71f8-8abb-5145288823b6"
+  }
 }

@@ -131,7 +131,11 @@ def fingers(P, edges, W, F, log=print):
 def pieces(P, edges, W, F, body, log=print):
     """-> lista di (nome, indici, s, L, giunti[3x3], tangenti[3x3], direzione del palmo)"""
     fs, L = fingers(P, edges, W, F, log)
-    if not fs: return []
+    # una "cresta" troppo lunga o troppo grossa non è un dito: è una manica larga o un guanto pesati sulla mano
+    bad = [f for f in fs if f["L"] > .46 * L or len(f["idx"]) > .22 * len(P)]
+    if bad: log(f"   scartati {len(bad)} pezzi che non sono dita (maniche, guanti)")
+    fs = [f for f in fs if not (f["L"] > .46 * L or len(f["idx"]) > .22 * len(P))]
+    if len(fs) < 2: log("   mano lasciata senza dita"); return []
     K = len(fs[0]["line"])
     for f in fs:
         f["dir"] = f["line"][-1] - f["line"][0]; f["dir"] /= np.linalg.norm(f["dir"]); f["mid"] = f["line"][K // 2]
@@ -246,7 +250,7 @@ def main():
                 if mx > 1:   # i pesi interi devono sommare esattamente al massimo
                     Wt[vi, 0] += int(mx) - int(Wt[vi].astype(np.int64).sum())
     # matrici di legame: quelle vecchie più le nuove, in un blocco nuovo in fondo al file
-    allm = np.concatenate([np.array([m.T.reshape(16) for m in ibms]), np.array([m.T.reshape(16) for m in new_ibm])]).astype(np.float32)
+    allm = np.array([m.T.reshape(16) for m in ibms + new_ibm]).astype(np.float32)
     while len(blob) % 4: blob.append(0)
     off = len(blob); blob.extend(allm.tobytes())
     g.bufferViews.append(pygltflib.BufferView(buffer=0, byteOffset=off, byteLength=allm.nbytes))
