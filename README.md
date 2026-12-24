@@ -21,6 +21,26 @@ Questa è una versione in sviluppo: la verifica completa delle magie, degli
 scenari e della fedeltà al regolamento è ancora in corso. Le scansioni e la
 grafica originale restano la presentazione del gioco.
 
+## L'IA
+
+`scripts/ai.gd` gioca con le sole informazioni pubbliche (posizioni, fronti, pedine rivelate, ferite, fatica, magia)
+e fa passare ogni scelta — pedina segreta, bersaglio, casella, fronte, parata, magia — dallo stesso conto, in ferite:
+quello che ottiene subito, quello che potrà fare da dove finisce, quello che rischia lì e la fatica o la magia che spende.
+
+- **Squadra**: tutti calcolano lo stesso bersaglio comune (il nemico che la squadra abbatte prima), avanzano in linea
+  (nessuno resta indietro né corre avanti da solo), si mettono tra i nemici e i propri maghi e arcieri, soccorrono
+  chi è nei guai. Un nemico colpisce uno solo per turno: chi si isola prende su di sé tutto il rischio.
+- **Maghi**: restano a portata di magia ma non a contatto, valutano ogni incantesimo per quello che rende
+  (ferite, fatica, azioni tolte, alleati colpiti per sbaglio), spendono i punti in più quando servono, lanciano
+  da concentrati nel momento migliore del turno e disperdono le magie avversarie solo quando ne vale la spesa.
+  In pace non usano le magie ad area per colpire.
+- **Niente stalli**: se da qualche turno nessuno si fa male, o se la propria squadra è in vantaggio, l'IA va avanti.
+- **Schieramento** in formazione: combattenti davanti, maghi e arcieri dietro.
+
+Prove: `tests/ai_duel.gd` (la nuova IA contro quella precedente, `tests/ai_baseline.gd`, a partite speculari),
+`tests/ai_trace.gd` (cronaca di una partita, pedina per pedina), `tests/ai_time.gd` (tempi di calcolo),
+`tests/simulate.gd` (nessun comando rifiutato dalle regole).
+
 ## La forgia: eroi nuovi e varianti
 
 - Un eroe nuovo nasce da caratteristiche, carattere, arma, scudo e armatura; le pedine si ritoccano una per una.

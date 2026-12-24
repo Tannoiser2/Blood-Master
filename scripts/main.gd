@@ -1161,11 +1161,17 @@ func _drive() -> void:
 		"deploy":
 			var i=int(s.active)
 			if s.fighters[i].controller=="ai":
-				var entries=game.entry_cells(s.fighters[i].team);var cell=entries[i%entries.size()]
-				acted=game.deploy(cell,0 if s.fighters[i].team==0 else 3)
+				var dep=BloodAI.deploy(game,i)   # in formazione: combattenti davanti, maghi e arcieri dietro
+				acted=game.deploy(str(dep.cell),int(dep.facing))
 		"planning":
+			busy=true   # una IA per fotogramma: con squadre numerose l'interfaccia non resta bloccata
 			for i in game.needs_plan():
-				if s.fighters[i].controller=="ai":game.plan(i,BloodAI.choose_move(game,i));acted=true
+				if not showing_game or game.state.get("phase","")!="planning" or i>=game.state.fighters.size():break
+				if game.state.fighters[i].controller=="ai":
+					game.plan(i,BloodAI.choose_move(game,i));acted=true
+					await get_tree().process_frame
+			busy=false
+			if not showing_game or game.state.get("phase","")!="planning":return
 			if game.needs_plan().is_empty():acted=game.reveal()
 		"acting":
 			var i=int(s.active);var p=s.fighters[i]
@@ -1180,7 +1186,7 @@ func _drive() -> void:
 			if s.fighters[i].controller=="ai":acted=game.react(BloodAI.reaction(game,i))
 		"stumble":
 			var i=int(s.pending.actor)
-			if s.fighters[i].controller=="ai":acted=game.choose_stumble(s.pending.path.back())
+			if s.fighters[i].controller=="ai":acted=game.choose_stumble(BloodAI.stumble(game))
 		"upkeep":
 			if s.fighters[s.active].controller=="ai":acted=game.advance_effect(BloodAI.effect_facing(game))
 		"draw":

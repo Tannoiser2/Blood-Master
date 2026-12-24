@@ -452,7 +452,7 @@ func _run_test() -> void:
 				steps+=1
 				match r.state.phase:
 					"deploy":
-						var i=int(r.state.active);var team=int(r.state.fighters[i].team);var en=r.entry_cells(team);r.deploy(en[i%en.size()],0 if team==0 else 3)
+						var dep=BloodAI.deploy(r,int(r.state.active));r.deploy(str(dep.cell),int(dep.facing))
 					"planning":
 						for i in r.needs_plan():r.plan(i,BloodAI.choose_move(r,i))
 						r.reveal()
@@ -462,10 +462,10 @@ func _run_test() -> void:
 						if not r.act(BloodAI.command(r,a)):r.act({"pass":true,"facing":int(r.state.fighters[a].facing)})
 					"opportunity":r.opportunity(BloodAI.opportunity(r,int(r.state.pending.reactors[0])))
 					"reaction":r.react(BloodAI.reaction(r,int(r.state.pending.reactors[0])))
-					"stumble":r.choose_stumble(r.state.pending.path.back())
+					"stumble":r.choose_stumble(BloodAI.stumble(r))
 					"upkeep":r.advance_effect(BloodAI.effect_facing(r))
 					_:break
-				if steps%40==0:await get_tree().process_frame
+				if steps%10==0:await get_tree().process_frame
 			var me=0 if s%2==0 else 1;var res=0.5
 			if r.state.phase=="finished":res=1.0 if int(r.state.winner)==me else (0.0 if int(r.state.winner)>=0 else .5)
 			else:

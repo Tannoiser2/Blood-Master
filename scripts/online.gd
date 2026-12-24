@@ -198,11 +198,11 @@ func host_tick() -> void:
 			var c=s.campaign;var price=mini(int(c.players[i].points),maxi(2,int(c.players[i].points)/3))
 			changed=game.auction_bid(i,int(c.bid)+1 if c.bid<price else 0)
 		elif s.phase=="deploy" and ai:
-			var team=int(s.fighters[i].team);var entries=game.entry_cells(team);changed=game.deploy(entries[i%entries.size()],0 if team==0 else 3)
+			var dep=BloodAI.deploy(game,i);changed=game.deploy(str(dep.cell),int(dep.facing))
 		elif s.phase=="acting" and ai:changed=game.act(BloodAI.command(game,i))
 		elif s.phase=="opportunity" and ai:changed=game.opportunity(BloodAI.opportunity(game,i))
 		elif s.phase=="reaction" and ai:changed=game.react(BloodAI.reaction(game,i))
-		elif s.phase=="stumble" and ai:changed=game.choose_stumble(s.pending.path.back())
+		elif s.phase=="stumble" and ai:changed=game.choose_stumble(BloodAI.stumble(game))
 		elif s.phase=="upkeep" and ai:changed=game.advance_effect(BloodAI.effect_facing(game))
 		elif s.phase=="draw":
 			if not s.fighters.any(func(p):return p.guarding and p.controller=="human"):game.draw_next();changed=true

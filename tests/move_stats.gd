@@ -45,8 +45,8 @@ func _init() -> void:
 								if bestc<near and near>1:
 									mv_still_closer+=1
 									if mv_still_closer<=12:
-										var pf=r.state.fighters[a];var here_s=BloodAI._move_score(r,a,pf.cell,am);var row=[]
-										for c in tg:row.append("%s:%.1f"%[c,BloodAI._move_score(r,a,c,am)])
+										var pf=r.state.fighters[a];var here_s=BloodAI._cell_score(r,a,pf.cell,am);var row=[]
+										for c in tg:row.append("%s:%.1f"%[c,BloodAI._cell_score(r,a,c,am)])
 										print("FERMO ",pf.character," ",am.id," vicino ",near," cella ",pf.cell," fronte ",pf.facing," ferite ",pf.hp,"/",pf.max_hp," resta %.1f "%here_s,row," arciere ",pf.get("bow",false))
 					if am.id=="guard" and cmd.get("wait",false):stats["_guardia_attesa"]=stats.get("_guardia_attesa",0)+1
 					elif am.id=="guard":stats["_guardia_colpisce_subito"]=stats.get("_guardia_colpisce_subito",0)+1
