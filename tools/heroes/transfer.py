@@ -136,12 +136,27 @@ def frame(P):
     return u, vv, ww, axis_pt, lo, hi
 
 
+def grip_local(rig, g, side, gpalm, gfwd):
+    """centro del pugno chiuso nelle coordinate dell'osso della mano (a riposo); senza dita, un punto poco oltre il polso"""
+    hand = rig.idx[side + "Hand"]; Rh = rig.R[hand]; Th = rig.T[hand]
+    j1 = [i for n_, i in rig.idx.items() if n_.startswith(side + "Finger") and n_.endswith("_1")]
+    if j1:
+        j3 = [rig.idx[g.nodes[i].name[:-1] + "3"] for i in j1]
+        lf = float(np.mean([np.linalg.norm(rig.T[b_] - rig.T[a_]) for a_, b_ in zip(j1, j3)])) / .68
+        palm = np.mean([rig.R[i][:, 2] for i in j1], axis=0); palm /= np.linalg.norm(palm)
+        fdir = np.mean([rig.R[i][:, 1] for i in j1], axis=0); fdir /= np.linalg.norm(fdir)
+        w = np.mean([rig.T[i] for i in j1], axis=0) + palm * gpalm * lf + fdir * gfwd * lf
+    else:
+        d = Th - rig.T[rig.idx[side + "ForeArm"]]; w = Th + d / np.linalg.norm(d) * .3 * np.linalg.norm(d)
+    return Rh.T @ (w - Th)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rig", required=True); ap.add_argument("--old", required=True); ap.add_argument("--weapon"); ap.add_argument("--out", required=True)
     ap.add_argument("--name", default=""); ap.add_argument("--tex", type=int, default=2048); ap.add_argument("--wtex", type=int, default=1024)
     ap.add_argument("--wlen", type=float, default=1.0); ap.add_argument("--grip", default="0,0,0"); ap.add_argument("--quality", type=int, default=88)
-    ap.add_argument("--gpalm", type=float, default=.2); ap.add_argument("--gfwd", type=float, default=.05); ap.add_argument("--nogrip", action="store_true"); ap.add_argument("--wnode", default="Arma")
+    ap.add_argument("--gpalm", type=float, default=.2); ap.add_argument("--gfwd", type=float, default=.05); ap.add_argument("--nogrip", action="store_true"); ap.add_argument("--wnode", default="Arma"); ap.add_argument("--nosnap", action="store_true")
     o = ap.parse_args()
     g = GLTF2().load(o.rig); old = GLTF2().load(o.old); oblob = old.binary_blob()
     new = Rig(g); ol = Rig(old); out = Out(g)
@@ -155,6 +170,18 @@ def main():
         if A[name] is None:
             p = g.nodes[new.par[new.idx[name]]].name; A[name] = A.get(p) if A.get(p) is not None else np.eye(3)
     hips_n = new.idx["Hips"]; hips_o = ol.idx["Hips"]; ratio = new.rest_t[hips_n][1] / ol.rest_t[hips_o][1]
+    # arma a due mani: nelle mosse in cui la sinistra del modello vecchio stava sull'asta, la sinistra di quello nuovo
+    # viene riportata sull'asta (alla stessa distanza dalla destra), perché braccia e mani hanno proporzioni diverse
+    two = None
+    arma = next((i for i, n in enumerate(old.nodes) if n.name in ("Arma", "ArmaAzione") and n.mesh is not None and i in ol.par and old.nodes[ol.par[i]].name == "RightHand"), None)
+    if arma is not None and not o.nosnap:
+        on = old.nodes[arma]; Po = np.concatenate([read(old, oblob, pr.attributes.POSITION).astype(float) for pr in old.meshes[on.mesh].primitives])
+        uo, vo, wo, ao, lo_o, hi_o = frame(Po); sc = float((on.scale or [1, 1, 1])[0])
+        two = dict(Wo=qmat(on.rotation or [0, 0, 0, 1]), to=np.array(on.translation or [0, 0, 0], float), u=uo, a=ao * sc,
+                   gl_o=grip_local(ol, old, "Left", o.gpalm, o.gfwd), gr_o=grip_local(ol, old, "Right", o.gpalm, o.gfwd),
+                   gl_n=grip_local(new, g, "Left", o.gpalm, o.gfwd), gr_n=grip_local(new, g, "Right", o.gpalm, o.gfwd))
+        LA, LF, LH, RH = (new.idx[k] for k in ("LeftArm", "LeftForeArm", "LeftHand", "RightHand"))
+        l1 = np.linalg.norm(new.rest_t[LF]); l2 = np.linalg.norm(new.rest_t[LH]); snapped = 0
     g.animations = []
     for an in old.animations:
         tmax = max(float(old.accessors[s.input].max[0]) for s in an.samplers); tmin = min(float(old.accessors[s.input].min[0]) for s in an.samplers)
@@ -164,11 +191,29 @@ def main():
         chans = []; samps = []; tacc = out.acc(times[:, None], "SCALAR", minmax=True)
         rot = {name: np.zeros((len(times), 4)) for name in A}
         for f in range(len(times)):
-            Ro, _ = ol.fk({i: q[i][f] for i in ol.order}, hips[f]); Rn = {}
+            Ro, To = ol.fk({i: q[i][f] for i in ol.order}, hips[f]); Rn = {}; Tn = {}
             for i in new.order:
                 name = g.nodes[i].name
                 if name in A: Rn[i] = Ro[ol.idx[name]] @ ol.R[ol.idx[name]].T @ A[name] @ new.R[i]
                 else: Rn[i] = Rn[new.par[i]] @ qmat(new.rest_q[i])
+                Tn[i] = hips[f] * ratio if i == hips_n else Tn[new.par[i]] + Rn[new.par[i]] @ new.rest_t[i]
+            if two is not None:
+                orh = ol.idx["RightHand"]; olh = ol.idx["LeftHand"]
+                uw = Ro[orh] @ two["Wo"] @ two["u"]; aw = To[orh] + Ro[orh] @ (two["to"] + two["Wo"] @ two["a"])
+                go = To[olh] + Ro[olh] @ two["gl_o"]; d = go - aw; off = d - uw * (d @ uw)
+                if np.linalg.norm(off) < .16 * np.linalg.norm(ol.T[ol.idx["Head"]] - ol.T[ol.idx["Hips"]]) * 1.6:
+                    sep = d @ uw - ((To[orh] + Ro[orh] @ two["gr_o"]) - aw) @ uw
+                    grn = Tn[RH] + Rn[RH] @ two["gr_n"]          # l'asta nuova passa per il pugno destro, nella stessa direzione
+                    H = grn + uw * sep - Rn[LH] @ two["gl_n"]; S = Tn[LA]; E0 = Tn[LF]; H0 = Tn[LH]
+                    v = H - S; dist = min(np.linalg.norm(v), (l1 + l2) * .999); vd = v / max(np.linalg.norm(v), 1e-9); H = S + vd * dist
+                    pole = (E0 - S) - vd * ((E0 - S) @ vd)
+                    if np.linalg.norm(pole) < 1e-6: pole = np.cross(vd, [0, 0, 1.0])
+                    pole /= np.linalg.norm(pole); a_ = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist); h_ = np.sqrt(max(l1 * l1 - a_ * a_, 0.0))
+                    E = S + vd * a_ + pole * h_
+                    Rn[LA] = align(E0 - S, E - S) @ Rn[LA]; Rn[LF] = align(H0 - E0, H - E) @ Rn[LF]; snapped += 1
+                    # le dita della sinistra restano attaccate alla mano, che non cambia orientamento
+            for i in new.order:
+                name = g.nodes[i].name
                 loc = Rn[i] if i == hips_n else Rn[new.par[i]].T @ Rn[i]
                 if name in A:
                     qq = mquat(loc)
@@ -180,7 +225,7 @@ def main():
         samps.append(pygltflib.AnimationSampler(input=tacc, output=out.acc(hips * ratio, "VEC3"), interpolation="LINEAR"))
         chans.append(pygltflib.AnimationChannel(sampler=len(samps) - 1, target=pygltflib.AnimationChannelTarget(node=hips_n, path="translation")))
         g.animations.append(pygltflib.Animation(name=an.name, channels=chans, samplers=samps))
-    print("mosse trasferite:", len(g.animations), "· statura", f"{ratio:.2f}", "di quella vecchia")
+    print("mosse trasferite:", len(g.animations), "· statura", f"{ratio:.2f}", "di quella vecchia" + (f" · sinistra riportata sull'asta in {snapped} fotogrammi" if two is not None else ""))
     # nomi come nel gioco
     if o.name:
         for i, n in enumerate(g.nodes):

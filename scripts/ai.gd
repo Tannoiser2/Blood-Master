@@ -19,7 +19,7 @@ const POSITIONAL=[0,1,3,5,3,1]
 const FRONT=[5,0,1]
 const MOVE_IDS=["advance","dodge","run","charge","float","load","concentrate","roll","rise"]
 # pesi (ritoccabili dai test con BM_K="rischio=1.1,pot=.6")
-static var K={"risk":.85,"pot":.62,"kill":7.0,"fat":1.5,"magic":.85,"adv":.5,"coh":.45,"focus":.35,"unb":4.0,"guardw":.3,"avail":.72,"fall":6.0,"opp":2.0,"spread":.8,"cover":1.1,"react":1.8,"death":9.0,"lag":.6,"lead":.4}
+static var K={"risk":.6,"pot":.62,"kill":7.0,"fat":1.5,"magic":.85,"adv":1.1,"coh":.45,"focus":.7,"unb":4.0,"guardw":.3,"avail":.72,"fall":6.0,"opp":2.0,"spread":.8,"cover":1.1,"react":1.8,"death":9.0,"lag":.6,"lead":.0,"idle":2.6,"gang":.9}
 static var _k_loaded=false
 static var _c={}            # appunti della singola decisione
 static var _wcache={}
@@ -189,6 +189,8 @@ static func _tv(game: BloodRules,i: int,j: int) -> float:
 	var b=game.state.fighters[j];var v=1.0+(1.0-_health(b))*.5
 	if j==_focus(game,i):v+=float(K.focus)
 	if _ranged(game,b):v+=.2
+	for k in _c.al:   # chi è già alle prese con un compagno si colpisce più volentieri: due contro uno
+		if BloodRules.distance(game.state.fighters[k].cell,b.cell)==1:v+=.3;break
 	for k in _c.al:
 		var al=game.state.fighters[k]
 		if BloodRules.distance(al.cell,b.cell)==1:v+=_trouble(game,k)*.3+(.25 if _ranged(game,al) else 0.0)
@@ -458,6 +460,19 @@ static func _team_pos_raw(game: BloodRules,i: int,k: String) -> float:
 		if ref<99:
 			s-=float(K.lag)*float(maxi(0,dk-ref-1))
 			if float(_c.press)<.5:s-=float(K.lead)*float(maxi(0,ref-dk-1))
+	if not ranged:
+		# attacco coordinato: addosso allo stesso nemico dei compagni (meglio se è il bersaglio comune), da lati diversi
+		for j in _c.en:
+			var e=game.state.fighters[j]
+			if BloodRules.distance(k,e.cell)!=1:continue
+			var mates=0;var same_side=false
+			for a in _c.al:
+				var al=game.state.fighters[a]
+				if BloodRules.distance(al.cell,e.cell)==1 and not al.down:
+					mates+=1
+					if BloodRules.distance(al.cell,k)<=1:same_side=true
+			if mates>0:s+=float(K.gang)*float(mini(mates,2))*(1.3 if j==focus else 1.0)+(0.0 if same_side else .5)
+			elif j==focus:s+=float(K.gang)*.5
 	if focus!=-1 and ranged:   # maghi e arcieri: a portata di tiro del bersaglio comune, non oltre
 		s-=float(K.adv)*(1.0+2.0*float(_c.press))*float(maxi(0,BloodRules.distance(k,game.state.fighters[focus].cell)-(4 if _is_mage(game,p) else 5)))
 	if not ranged:
@@ -760,6 +775,19 @@ static func _adjacent(game: BloodRules,i: int) -> int:
 	return n
 static func _best(game: BloodRules,i: int,token: String,guess: bool) -> Array:
 	# [punteggio, comando] della pedina "token" per il combattente i. guess: si sta scegliendo in segreto
+	var r=_best_raw(game,i,token,guess);var cmd: Dictionary=r[1];var p=game.state.fighters[i]
+	# Restare fermi senza colpire (guardia in attesa, parata o schivata sul posto, passare) va bene solo con un nemico
+	# addosso o per riprendere fiato: altrimenti si va avanti. Maghi e arcieri fermi a tirare non sono "fermi".
+	var still=cmd.get("pass",false) or cmd.get("wait",false) or (str(cmd.get("target",""))==str(p.cell) and not cmd.has("step"))
+	var m=game.move(p) if token=="again" else game.move(p,token)
+	if still and not m.is_empty() and not m.get("spell",false) and not str(m.get("id","")) in ["load","concentrate","weapon","rise","meditate"] and not p.down:
+		var near=99
+		for j in _c.en:near=mini(near,BloodRules.distance(p.cell,game.state.fighters[j].cell))
+		var tired=int(p.fatigue)>=3 and m.get("rest",false)
+		if near>1 and not tired and not (_ranged(game,p) and near<=6):
+			r[0]=float(r[0])-float(K.idle)*(1.0 if near>2 else .5)*(1.0 if game.state.get("war",true) else .6)
+	return r
+static func _best_raw(game: BloodRules,i: int,token: String,guess: bool) -> Array:
 	var p=game.state.fighters[i];var again=token=="again"
 	var m=game.move(p) if again else game.move(p,token)
 	var id=str(m.get("id",token));var adjacent=_adjacent(game,i)
@@ -784,7 +812,7 @@ static func _best(game: BloodRules,i: int,token: String,guess: bool) -> Array:
 			if id=="run" and steps>0:
 				if steps>sp.size():continue
 				var s=sp[steps-1];extra_dv=int(s[0])
-				v-=float(s[1])*float(K.fat)+float(s[2])/6.0*(float(K.fall)+float(adjacent)*2.0)
+				v-=float(s[1])*float(K.fat)*_far(game,i)+float(s[2])/6.0*(float(K.fall)*_far(game,i)+float(adjacent)*2.0)
 			if id=="float" and steps>0:
 				var hurt=0.0
 				for d in range(1,7):hurt+=float(maxi(0,steps-d))
@@ -821,6 +849,11 @@ static func _best(game: BloodRules,i: int,token: String,guess: bool) -> Array:
 		if adjacent>0:best-=2.0
 	if id=="dematerialize" and (p.previous=="dematerialize" or p.current=="dematerialize"):best-=6.0
 	return [best,cmd]
+static func _far(game: BloodRules,i: int) -> float:
+	# 1 = nemici vicini (la fatica di una corsa si paga subito), .45 = lontani (c'è tempo per riprendersi)
+	var p=game.state.fighters[i];var near=99
+	for j in _c.en:near=mini(near,BloodRules.distance(p.cell,game.state.fighters[j].cell))
+	return 1.0 if near<=3 else (.7 if near==4 else .45)
 static func _concentrate_value(game: BloodRules,i: int) -> float:
 	# concentrarsi: 2 punti magia a fine turno e la possibilità di lanciare in qualunque momento del turno dopo
 	var p=game.state.fighters[i];var need=clampf(1.5-float(p.magic)/8.0,0.0,1.3)

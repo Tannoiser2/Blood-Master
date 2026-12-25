@@ -33,7 +33,9 @@ quello che ottiene subito, quello che potrà fare da dove finisce, quello che ri
 - **Maghi**: restano a portata di magia ma non a contatto, valutano ogni incantesimo per quello che rende
   (ferite, fatica, azioni tolte, alleati colpiti per sbaglio), spendono i punti in più quando servono, lanciano
   da concentrati nel momento migliore del turno e disperdono le magie avversarie solo quando ne vale la spesa.
-- **Niente stalli**: se da qualche turno nessuno si fa male, o se la propria squadra è in vantaggio, l'IA va avanti.
+- **All'attacco**: l'IA avanza, corre e carica per arrivare a contatto nei primi turni; restare fermi senza colpire
+  (guardia in attesa, parata o schivata sul posto) vale solo con un nemico addosso o per riprendere fiato. I compagni
+  convergono sullo stesso nemico da lati diversi. `tests/ai_contact.gd` misura turno del primo contatto e azioni ferme.
 - **Schieramento** in formazione: combattenti davanti, maghi e arcieri dietro.
 
 Prove: `tests/ai_duel.gd` (la nuova IA contro quella precedente, `tests/ai_baseline.gd`, a partite speculari),
